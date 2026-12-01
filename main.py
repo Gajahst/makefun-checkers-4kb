@@ -1,0 +1,119 @@
+# 4 KB checkers engine (MIT). 36-bit ghost-square boards; the side to move
+# always moves "up". Negamax alpha-beta (PVS+LMR), iterative deepening on a
+# fixed node budget, forced-capture quiescence, transposition table.
+import json,os,urllib.request as Q
+U=os.environ['MAKEFUN_ENV_URL']
+def post(p,b):return json.load(Q.urlopen(Q.Request(U+p,json.dumps(b).encode(),{'content-type':'application/json'})))
+def bit(r,c):return 4*r+c+(r+1)//2
+M=0
+for i in range(32):M|=1<<bit(i//4,i%4)
+def F(x):return Z[x&4095]<<24|Z[x>>12&4095]<<12|Z[x>>24]
+Z=[int(f'{i:012b}'[::-1],2)for i in range(4096)]
+def bits(x):
+ while x:b=x&-x;yield b.bit_length()-1;x^=b
+def jumps(s,P,O,K,k,E,R):
+ f=0
+ for d in(4,5,-4,-5)if k else(4,5):
+  m=s+d;t=m+d
+  if 0<=t<36 and O>>m&1 and E>>t&1:
+   f=1;o=O&~(1<<m);q=K&~(1<<m)
+   if not k and t>31:R.append((P|1<<t,o,q|1<<t))
+   elif not jumps(t,P,o,q,k,E|1<<m,R):R.append((P|1<<t,o,q|k<<t))
+ return f
+def gen(P,O,K):
+ E=M&~(P|O);k=P&K;R=[]
+ j=((P<<4&O)<<4&E)>>8|((P<<5&O)<<5&E)>>10|((k>>4&O)>>4&E)<<8|((k>>5&O)>>5&E)<<10
+ if j:
+  for s in bits(j):jumps(s,P^1<<s,O,K&~(1<<s),K>>s&1,E|1<<s,R)
+  return R,1
+ for d in(4,5,-4,-5):
+  for t in bits((P<<d if d>0 else k>>-d)&E):
+   s=t-d;q=K>>s&1;R.append((P^1<<s|1<<t,O,K^(q<<s)|(q or t>31)<<t))
+ return R,0
+def cap(P,O,K):
+ E=M&~(P|O);k=P&K
+ return(((P<<4&O)<<4|(P<<5&O)<<5)|((k>>4&O)>>4|(k>>5&O)>>5))&E
+C=(10,11,15,16,19,20,24,25)
+def tb(f):
+ p=[0]*36
+ for i in range(32):r=i//4;p[bit(r,i%4)]=f(r,bit(r,i%4))
+ return[[[sum(q[9*j+i]for i in range(9)if v>>i&1)for v in range(512)]for j in range(4)]for q in(p,p[::-1])]
+TM,OM=tb(lambda r,s:100+(4,0,1,3,6,10,14,0)[r]+8*(s in(1,3))+4*(s in C[2:6]))
+TK,OK=tb(lambda r,s:140+8*(s in C))
+def S(x,t):return t[0][x&511]+t[1][x>>9&511]+t[2][x>>18&511]+t[3][x>>27]
+def ev(P,O,K,h):
+ a=P&~K;b=O&~K;n=(P|O).bit_count();E=M&~(P|O);k=P&K;j=O&K
+ m=S(a,TM)+S(k,TK)-S(b,OM)-S(j,OK)
+ return(m+m*(24-n)//32+3*(((P<<4|P<<5|k>>4|k>>5)&E).bit_count()-((O>>4|O>>5|j<<4|j<<5)&E).bit_count()))*(80-h)//80
+T={};H={}
+def ab(P,O,K,h,d,al,be):
+ global N
+ N+=1
+ if N>L:raise TimeoutError
+ if h>39:return 0
+ if d<1 and not cap(P,O,K):return ev(P,O,K,h)
+ key=(P,O,K,h);e=T.get(key)
+ if e and e[0]>=d:
+  if e[2]==0 or e[2]>0 and e[1]>=be or e[2]<0 and e[1]<=al:return e[1]
+ R,c=gen(P,O,K)
+ if not R:return-9000-d
+ if not c and d>1:R.sort(key=lambda x:-H.get(x[0]^P,0))
+ if e and e[3]in R:R.remove(e[3]);R.insert(0,e[3])
+ a0=al;bs=-99999;bm=R[0]
+ for i,(p,o,k)in enumerate(R):
+  ch=(F(o),F(p),F(k));hh=0 if c else h+1
+  if i:
+   r=1+(i>2 and d>2 and not c)
+   v=-ab(*ch,hh,d-r,-al-1,-al)
+   if r>1 and v>al:v=-ab(*ch,hh,d-1,-al-1,-al)
+   if al<v<be:v=-ab(*ch,hh,d-1,-be,-v)
+  else:v=-ab(*ch,hh,d-1,-be,-al)
+  if v>bs:bs=v;bm=(p,o,k)
+  if v>al:al=v
+  if al>=be:
+   if not c:H[p^P]=H.get(p^P,0)+d*d
+   break
+ T[key]=(d,bs,1 if bs>=be else -1 if bs<=a0 else 0,bm)
+ return bs
+def sq(q,w):
+ f=ord(q[0])-97;r=int(q[1])-1;b=bit(r,f//2)
+ return 35-b if w else b
+def play(g,lim):
+ global N,L
+ s=g['position'].split();w=s[1]=='w';h=int(s[2]);P=O=K=0
+ for i,ch in enumerate(s[0]):
+  if ch=='.':continue
+  b=bit(i//4,i%4)
+  if w:b=35-b
+  if ch.lower()==s[1]:P|=1<<b
+  else:O|=1<<b
+  if ch<'a':K|=1<<b
+ ms=g['legal_moves']
+ if len(ms)==1:return ms[0]
+ C=[]
+ for m in ms:
+  q=[sq(m[i:i+2],w)for i in range(0,len(m),2)];a=q[0];t=q[-1]
+  p=P^1<<a|1<<t;o=O;k=K&~(1<<a)
+  for x,y in zip(q,q[1:]):
+   if abs(x-y)>5:o&=~(1<<(x+y)//2);k&=~(1<<(x+y)//2)
+  if K>>a&1 or t>31:k|=1<<t
+  C.append((m,(F(o),F(p),F(k)),0 if o!=O else h+1))
+ N=0;L=lim;best=ms[0]
+ try:
+  for d in range(1,60):
+   al=-99999;bm=best
+   for m,ch,hh in sorted(C,key=lambda x:x[0]!=best):
+    v=-ab(*ch,hh,d-1,-99999,-al)
+    if v>al:al=v;bm=m
+   best=bm
+ except TimeoutError:pass
+ return best
+R=13000000
+while 1:
+ g=post('/game',{})
+ if g['status']=='done':break
+ while g['status']=='your_move':
+  if len(T)>3e5:T.clear()
+  lim=min(150000,R//(30*(25-g['game'])))
+  m=play(g,lim);R-=N if len(g['legal_moves'])>1 else 0
+  g=post('/move',{'game':g['game'],'move':m})
