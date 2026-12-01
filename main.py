@@ -1,6 +1,4 @@
-# 4 KB checkers engine (MIT). 36-bit ghost-square boards; the side to move
-# always moves "up". Negamax alpha-beta (PVS+LMR), iterative deepening on a
-# fixed node budget, forced-capture quiescence, transposition table.
+# 4 KB checkers engine (MIT): bitboards, PVS+LMR, node-budget ID, TT, quiescence.
 import json,os,urllib.request as Q
 U=os.environ['MAKEFUN_ENV_URL']
 def post(p,b):return json.load(Q.urlopen(Q.Request(U+p,json.dumps(b).encode(),{'content-type':'application/json'})))
@@ -41,9 +39,12 @@ def tb(f):
 TM,OM=tb(lambda r,s:100+(4,0,1,3,6,10,14,0)[r]+8*(s in(1,3))+4*(s in C[2:6]))
 TK,OK=tb(lambda r,s:140+8*(s in C))
 def S(x,t):return t[0][x&511]+t[1][x>>9&511]+t[2][x>>18&511]+t[3][x>>27]
+def G(x):return x|x<<4|x<<5|x>>4|x>>5
 def ev(P,O,K,h):
  a=P&~K;b=O&~K;n=(P|O).bit_count();E=M&~(P|O);k=P&K;j=O&K
  m=S(a,TM)+S(k,TK)-S(b,OM)-S(j,OK)
+ if K and abs(m)>60:
+  x,y,u=(k,O,5)if m>0 else(j,P,-5);t=G(G(x));m+=u*((t&y).bit_count()+(G(t)&y).bit_count())
  return(m+m*(24-n)//32+3*(((P<<4|P<<5|k>>4|k>>5)&E).bit_count()-((O>>4|O>>5|j<<4|j<<5)&E).bit_count()))*(80-h)//80
 T={};H={}
 def ab(P,O,K,h,d,al,be):
@@ -108,12 +109,12 @@ def play(g,lim):
    best=bm
  except TimeoutError:pass
  return best
-R=13000000
+R=17000000
 while 1:
  g=post('/game',{})
  if g['status']=='done':break
  while g['status']=='your_move':
-  if len(T)>3e5:T.clear()
+  if len(T)>4e5:T.clear()
   lim=min(150000,R//(30*(25-g['game'])))
   m=play(g,lim);R-=N if len(g['legal_moves'])>1 else 0
   g=post('/move',{'game':g['game'],'move':m})

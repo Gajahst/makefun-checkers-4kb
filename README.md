@@ -12,7 +12,8 @@ An English draughts engine (OpenSpiel rules) in one 4 KB Python file.
   on a fixed node budget (never a clock), so replays play the same moves.
 - Forced-capture quiescence, transposition table, history ordering.
 - Evaluation: piece-square tables (advancement, bridge, centre), mobility,
-  trade-down when ahead, 40-ply no-capture draw awareness.
+  trade-down when ahead, kings that hunt the enemy when ahead, 40-ply
+  no-capture draw awareness.
 
 ## Run it
 
