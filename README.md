@@ -11,9 +11,12 @@ An English draughts engine (OpenSpiel rules) in one 4 KB Python file.
 - Negamax alpha-beta with PVS and late-move reductions, iterative deepening
   on a fixed node budget (never a clock), so replays play the same moves.
 - Forced-capture quiescence, transposition table, history ordering.
-- Evaluation: piece-square tables (advancement, bridge, centre), mobility,
-  trade-down when ahead, kings that hunt the enemy when ahead, 40-ply
-  no-capture draw awareness.
+- Evaluation: piece-square tables (advancement, back-rank squares, centre)
+  whose weights were fitted Texel-style on 6,200 house-vs-house games and
+  kept only because they also beat the old weights on held-out games; a
+  back-rank guard worth more while the board is full, a bonus for owning
+  the only kings, trade-down when ahead, kings that hunt
+  the enemy when ahead, 40-ply no-capture draw awareness.
 
 ## Run it
 

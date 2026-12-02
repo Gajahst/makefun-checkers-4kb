@@ -36,16 +36,17 @@ def tb(f):
  p=[0]*36
  for i in range(32):r=i//4;p[bit(r,i%4)]=f(r,bit(r,i%4))
  return[[[sum(q[9*j+i]for i in range(9)if v>>i&1)for v in range(512)]for j in range(4)]for q in(p,p[::-1])]
-TM,OM=tb(lambda r,s:100+(4,0,1,3,6,10,14,0)[r]+8*(s in(1,3))+4*(s in C[2:6]))
-TK,OK=tb(lambda r,s:140+8*(s in C))
+# weights fitted (Texel-style) on 6,200 house-vs-house games, checked on held-out games
+TM,OM=tb(lambda r,s:100+(-14,6,0,1,1,5,16,0)[r]+(-21,22,29,27)[s%4]*(s<4)-4*(s in C[2:6]))
+TK,OK=tb(lambda r,s:131)
 def S(x,t):return t[0][x&511]+t[1][x>>9&511]+t[2][x>>18&511]+t[3][x>>27]
 def G(x):return x|x<<4|x<<5|x>>4|x>>5
 def ev(P,O,K,h):
- a=P&~K;b=O&~K;n=(P|O).bit_count();E=M&~(P|O);k=P&K;j=O&K
+ a=P&~K;b=O&~K;n=(P|O).bit_count();k=P&K;j=O&K
  m=S(a,TM)+S(k,TK)-S(b,OM)-S(j,OK)
  if K and abs(m)>60:
   x,y,u=(k,O,5)if m>0 else(j,P,-5);t=G(G(x));m+=u*((t&y).bit_count()+(G(t)&y).bit_count())
- return(m+m*(24-n)//32+3*(((P<<4|P<<5|k>>4|k>>5)&E).bit_count()-((O>>4|O>>5|j<<4|j<<5)&E).bit_count()))*(80-h)//80
+ return(m+m*(24-n)//32+51*((k>0)-(j>0))+n*10*((a&15).bit_count()-(b>>32).bit_count())//3)*(80-h)//80
 T={};H={}
 def ab(P,O,K,h,d,al,be):
  global N
