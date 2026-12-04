@@ -1,4 +1,3 @@
-# 4 KB checkers engine (MIT): bitboards, PVS+LMR, node-budget ID, TT, quiescence.
 import json,os,urllib.request as Q
 U=os.environ['MAKEFUN_ENV_URL']
 def post(p,b):return json.load(Q.urlopen(Q.Request(U+p,json.dumps(b).encode(),{'content-type':'application/json'})))
@@ -11,16 +10,18 @@ def bits(x):
  while x:b=x&-x;yield b.bit_length()-1;x^=b
 def jumps(s,P,O,K,k,E,R):
  f=0
- for d in(4,5,-4,-5)if k else(4,5):
+ for d in(4,5,-4,-5)[:2+2*k]:
   m=s+d;t=m+d
   if 0<=t<36 and O>>m&1 and E>>t&1:
    f=1;o=O&~(1<<m);q=K&~(1<<m)
    if not k and t>31:R.append((P|1<<t,o,q|1<<t))
    elif not jumps(t,P,o,q,k,E|1<<m,R):R.append((P|1<<t,o,q|k<<t))
  return f
+def J(P,O,K):
+ E=M&~(P|O);k=P&K
+ return((P<<4&O)<<4&E)>>8|((P<<5&O)<<5&E)>>10|((k>>4&O)>>4&E)<<8|((k>>5&O)>>5&E)<<10,E,k
 def gen(P,O,K):
- E=M&~(P|O);k=P&K;R=[]
- j=((P<<4&O)<<4&E)>>8|((P<<5&O)<<5&E)>>10|((k>>4&O)>>4&E)<<8|((k>>5&O)>>5&E)<<10
+ j,E,k=J(P,O,K);R=[]
  if j:
   for s in bits(j):jumps(s,P^1<<s,O,K&~(1<<s),K>>s&1,E|1<<s,R)
   return R,1
@@ -28,35 +29,30 @@ def gen(P,O,K):
   for t in bits((P<<d if d>0 else k>>-d)&E):
    s=t-d;q=K>>s&1;R.append((P^1<<s|1<<t,O,K^(q<<s)|(q or t>31)<<t))
  return R,0
-def cap(P,O,K):
- E=M&~(P|O);k=P&K
- return(((P<<4&O)<<4|(P<<5&O)<<5)|((k>>4&O)>>4|(k>>5&O)>>5))&E
-C=(10,11,15,16,19,20,24,25)
-def tb(f):
+I=iter("AAADACD?CDACABAA@CB?BBBAABAA@BB;CABA@GAB?BACABDBAF@BG@AH@BE@BJ@BHACGABF@AH@?B[?C[FIBAAAAAAAAAAAA@AI=A?@=<?LH?AD@BJ?WC?SC=@FCCFECI?QC@AGCHJDEE@@I=ELBHFBGICCB@OBBHDBFD?DF=RAALBCEBCC@=SAAHBAEC?>@AAAAAAAAAAAA?7:>7:?39??B@;A>:B>6D?4CA7BA9B@:A@<A@>@@>@A?@A<AA?@@E?A?@A>AA=@@=@@>@A>A@:>?;??<?B>A>[=@@<@@;E43>E:?@<C44C6/@@>>@5<C3M(5>A<<?7<A2?A>A=>><19=>?@@A9):9==<)ACBA41A7/??>>BF8A,C??AAC@?D");Y=[]
+for t in range(4):
  p=[0]*36
- for i in range(32):r=i//4;p[bit(r,i%4)]=f(r,bit(r,i%4))
- return[[[sum(q[9*j+i]for i in range(9)if v>>i&1)for v in range(512)]for j in range(4)]for q in(p,p[::-1])]
-# weights fitted (Texel-style) on 6,200 house-vs-house games, checked on held-out games
-TM,OM=tb(lambda r,s:100+(-14,6,0,1,1,5,16,0)[r]+(-21,22,29,27)[s%4]*(s<4)-4*(s in C[2:6]))
-TK,OK=tb(lambda r,s:131)
+ for i in range(32):p[bit(i//4,i%4)]=sum(ord(next(I))-33<<12*u for u in range(3))+(200+(100,139,-100,-139)[t]<<36)
+ Y.append([[sum(p[9*j+i]for i in range(9)if v>>i&1)for v in range(512)]for j in range(4)])
 def S(x,t):return t[0][x&511]+t[1][x>>9&511]+t[2][x>>18&511]+t[3][x>>27]
 def G(x):return x|x<<4|x<<5|x>>4|x>>5
 def ev(P,O,K,h):
- a=P&~K;b=O&~K;n=(P|O).bit_count();k=P&K;j=O&K
- m=S(a,TM)+S(k,TK)-S(b,OM)-S(j,OK)
+ a=P&~K;b=O&~K;n=(P|O).bit_count();k=P&K;j=O&K;s=S(a,Y[0])+S(k,Y[1])+S(b,Y[2])+S(j,Y[3])
+ m=(s>>36)-200*n-56
+ for c,v in(6,57),(2,50),(2,56):m+=v*min(8,max(0,(s&4095)-32*n+c))//8;s>>=12
  if K and abs(m)>60:
   x,y,u=(k,O,5)if m>0 else(j,P,-5);t=G(G(x));m+=u*((t&y).bit_count()+(G(t)&y).bit_count())
- return(m+m*(24-n)//32+51*((k>0)-(j>0))+n*10*((a&15).bit_count()-(b>>32).bit_count())//3)*(80-h)//80
+ return m*(80-h)//80
 T={};H={}
 def ab(P,O,K,h,d,al,be):
  global N
  N+=1
  if N>L:raise TimeoutError
  if h>39:return 0
- if d<1 and not cap(P,O,K):return ev(P,O,K,h)
+ if d<1 and not J(P,O,K)[0]:return ev(P,O,K,h)
  key=(P,O,K,h);e=T.get(key)
  if e and e[0]>=d:
-  if e[2]==0 or e[2]>0 and e[1]>=be or e[2]<0 and e[1]<=al:return e[1]
+  if(e[1]<=al,1,e[1]>=be)[e[2]+1]:return e[1]
  R,c=gen(P,O,K)
  if not R:return-9000-d
  if not c and d>1:R.sort(key=lambda x:-H.get(x[0]^P,0))
@@ -75,7 +71,7 @@ def ab(P,O,K,h,d,al,be):
   if al>=be:
    if not c:H[p^P]=H.get(p^P,0)+d*d
    break
- T[key]=(d,bs,1 if bs>=be else -1 if bs<=a0 else 0,bm)
+ T[key]=(d,bs,(bs>=be)-(bs<=a0),bm)
  return bs
 def sq(q,w):
  f=ord(q[0])-97;r=int(q[1])-1;b=bit(r,f//2)
@@ -90,7 +86,7 @@ def play(g,lim):
   if ch.lower()==s[1]:P|=1<<b
   else:O|=1<<b
   if ch<'a':K|=1<<b
- ms=g['legal_moves']
+ N=0;ms=g['legal_moves']
  if len(ms)==1:return ms[0]
  C=[]
  for m in ms:
@@ -100,7 +96,7 @@ def play(g,lim):
    if abs(x-y)>5:o&=~(1<<(x+y)//2);k&=~(1<<(x+y)//2)
   if K>>a&1 or t>31:k|=1<<t
   C.append((m,(F(o),F(p),F(k)),0 if o!=O else h+1))
- N=0;L=lim;best=ms[0]
+ L=lim;best=ms[0]
  try:
   for d in range(1,60):
    al=-99999;bm=best
@@ -117,5 +113,5 @@ while 1:
  while g['status']=='your_move':
   if len(T)>4e5:T.clear()
   lim=min(150000,R//(30*(25-g['game'])))
-  m=play(g,lim);R-=N if len(g['legal_moves'])>1 else 0
+  m=play(g,lim);R-=N
   g=post('/move',{'game':g['game'],'move':m})

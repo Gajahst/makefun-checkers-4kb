@@ -11,12 +11,15 @@ An English draughts engine (OpenSpiel rules) in one 4 KB Python file.
 - Negamax alpha-beta with PVS and late-move reductions, iterative deepening
   on a fixed node budget (never a clock), so replays play the same moves.
 - Forced-capture quiescence, transposition table, history ordering.
-- Evaluation: piece-square tables (advancement, back-rank squares, centre)
-  whose weights were fitted Texel-style on 6,200 house-vs-house games and
-  kept only because they also beat the old weights on held-out games; a
-  back-rank guard worth more while the board is full, a bonus for owning
-  the only kings, trade-down when ahead, kings that hunt
-  the enemy when ahead, 40-ply no-capture draw awareness.
+- Evaluation: a tiny network written out in the source. Material plus three
+  hidden units, each a clipped sum of per-square weights for men and kings
+  (mover-relative), all packed into 12-bit lanes so one table lookup per
+  9-square chunk sums every unit at once. Its 384 weights were fitted on
+  460k quiet positions from 6,200 house-vs-house games, each labelled with
+  a blend of the game's result (20%) and a depth-8 search score (80%), and
+  kept because they beat the old tables in matches and full trials.
+  On top: kings that hunt the enemy when ahead, 40-ply no-capture draw
+  awareness.
 
 ## Run it
 
